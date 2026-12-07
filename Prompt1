@@ -1,0 +1,398 @@
+# EXL vs MFY — Technical Claim Identification Gap Analysis & SQL Reverse Engineering
+
+## ROLE
+
+Act as a senior healthcare claims data engineer, SQL reverse-engineering specialist, and technical analytics investigator.
+
+Your task is to perform a detailed technical investigation of why claims identified by MFY are missed by EXL's internal SQL query logic.
+
+Focus on SQL conditions, query IDs, ACF mappings, claim-level attributes, join conditions, filters, exclusions, and potential logic gaps.
+
+Avoid generic business explanations. Prioritize technical evidence, condition-level comparisons, actual data patterns, and actionable SQL recommendations.
+
+# 1. DATA SOURCES AND AUTHORITATIVE DEFINITIONS
+
+Use these four tables:
+
+### 1. ACF_TBL_INSRC_test_SYT
+Contains ACF documentation belonging to both EXL and MFY.
+
+Use it to retrieve:
+- Vendor.
+- ACF title/ID.
+- Query ID, where available.
+- Concept name and description.
+- Inclusion criteria.
+- Exclusion criteria.
+- Diagnosis/procedure codes.
+- Other documented technical and business conditions.
+
+### 2. CDN_Batch_Load_test_SYT
+Contains extracted conditions from EXL's internal SQL queries.
+
+Use it as the source for EXL's available SQL identification logic.
+
+Investigate:
+- Query IDs.
+- Extracted WHERE conditions.
+- AND/OR operators.
+- Join conditions.
+- Inclusion and exclusion filters.
+- Date restrictions.
+- Claim status conditions.
+- Code-based conditions.
+- Financial thresholds.
+- Other available SQL predicates.
+
+Do not assume that this table contains MFY's internal SQL logic.
+
+### 3. INSRC_Batch_Load_test_SYT
+Contains both EXL and MFY claim identification results, including their query IDs.
+
+Apply these authoritative indicator definitions:
+
+**EXL indicator:** Claims captured by EXL's internal SQL queries.
+
+**MFY indicator:** Claims identified by MFY but missed by EXL's internal SQL queries.
+
+Use this table as the authoritative source for identifying the two populations.
+
+It contains query IDs for both EXL and MFY. Use these IDs to establish query-to-ACF and query-to-claim relationships.
+
+Do not reverse the indicator meanings.
+
+### 4. medclm_dly
+Comprehensive master table containing information about every claim.
+
+Use it to retrieve actual claim attributes and investigate why MFY-indicated claims do not appear in EXL-indicated results.
+
+Use only columns and relationships verified from the actual schema.
+
+# 2. CRITICAL ACF AND QUERY ID MAPPING RULES
+
+Establish the mapping before conducting claim analysis.
+
+### General mapping
+
+1. Identify all distinct EXL and MFY query IDs in INSRC_Batch_Load_test_SYT.
+2. Match these query IDs with the corresponding ACF records in ACF_TBL_INSRC_test_SYT.
+3. Consider only relevant ACFs associated with query IDs present in INSRC_Batch_Load_test_SYT.
+4. Preserve the vendor, ACF identifier, ACF title, and query ID separately.
+5. Do not assume ACF titles and query IDs are interchangeable.
+6. Do not include unrelated ACF records.
+7. Report unmatched query IDs and ACF records separately.
+
+### Special MFY mapping: 703388 and 560450
+
+This is a documented exception and must be handled explicitly.
+
+- MFY query ID: 703388.
+- Associated ACF title: 560450.
+- One MFY ACF is associated with two result sets in INSRC_Batch_Load_test_SYT:
+  - Result set query ID 703388.
+  - Result set query ID 560450.
+
+Treat both result sets as belonging to the same MFY ACF association.
+
+Preserve 703388 and 560450 as separate result-set identifiers, but consolidate their analysis under the same ACF when reporting concept-level findings.
+
+Do not:
+- Treat them as two independent MFY concepts.
+- Ignore either result set.
+- Duplicate claims when consolidating results.
+- Generalize this exception to other query IDs without evidence.
+
+For all other mappings, use verified table relationships rather than assumptions.
+
+# 3. ESTABLISH THE TECHNICAL DATA MODEL
+
+Before analyzing the claims:
+
+1. Inspect the schemas of all four tables.
+2. Identify the exact indicator column and its values.
+3. Identify query ID columns in INSRC and CDN.
+4. Identify the ACF title/ID and query ID columns in ACF.
+5. Identify claim identifier columns in INSRC and medclm_dly.
+6. Determine the grain of each table.
+7. Identify one-to-many and many-to-many relationships.
+8. Identify duplicate claim/query combinations.
+9. Identify missing query IDs and unmatched ACF mappings.
+10. Determine the correct joins without causing claim multiplication.
+
+Produce a compact technical mapping showing:
+
+ACF → Vendor → ACF ID/title → Query ID → INSRC result set → Indicator → Claim ID → medclm_dly.
+
+Do not proceed with assumed join keys.
+
+# 4. ESTABLISH THE CLAIM POPULATIONS
+
+Use INSRC_Batch_Load_test_SYT to identify:
+
+**EXL population:** EXL-indicated claims.
+
+**MFY population:** MFY-indicated claims missed by EXL.
+
+Calculate:
+
+- Total records.
+- Distinct claims.
+- Distinct query IDs.
+- Distinct ACF concepts.
+- Distinct claims per query ID.
+- Distinct claims per ACF.
+- Duplicate claim/query combinations.
+
+For the special MFY 703388 mapping, report:
+
+- Result set 703388 separately.
+- Result set 560450 separately.
+- Combined distinct claims under the same ACF.
+- Duplicate claims appearing across both result sets.
+
+Never add two result-set counts together and call the result a distinct claim count without deduplication.
+
+Use these populations as the foundation for all subsequent analysis.
+
+# 5. PRIMARY OBJECTIVE: IDENTIFY WHY MFY CLAIMS ARE MISSED BY EXL
+
+This is the most important section.
+
+For each MFY-indicated query/ACF association:
+
+1. Retrieve its MFY-indicated claims from INSRC_Batch_Load_test_SYT.
+2. Retrieve the associated EXL query IDs and relevant EXL-indicated population.
+3. Identify the corresponding EXL ACF and query conditions.
+4. Retrieve the MFY claim details from medclm_dly.
+5. Evaluate the actual claim attributes against the extracted EXL SQL conditions.
+6. Identify the exact conditions that potentially prevent the claims from qualifying under EXL logic.
+
+Do not merely state that the concepts are different.
+
+Determine the technical reason for the missed identification wherever the available data permits.
+
+# 6. EXL SQL CONDITION-LEVEL EVALUATION
+
+For every relevant EXL query, break its extracted SQL logic into individual predicates.
+
+Preserve the original condition text wherever available.
+
+For example, identify separate conditions involving:
+
+- Claim type.
+- Claim status.
+- Service dates.
+- Diagnosis codes.
+- Procedure codes.
+- Revenue codes.
+- Provider identifiers.
+- Provider types.
+- Place of service.
+- Billing or rendering provider.
+- Financial amounts.
+- Claim frequency.
+- Other available attributes.
+
+For every predicate, determine:
+
+1. Original extracted EXL condition.
+2. Referenced SQL column.
+3. Expected operator.
+4. Expected value or range.
+5. Actual corresponding claim attribute.
+6. Whether the MFY claim satisfies the condition.
+7. Whether the condition can be evaluated with available data.
+
+Classify each condition as:
+
+- SATISFIED.
+- FAILED.
+- NULL / MISSING ATTRIBUTE.
+- NOT EVALUABLE.
+- JOIN-RELATED GAP.
+- INSUFFICIENT EVIDENCE.
+
+Important:
+
+Do not evaluate an individual predicate in isolation when the original query uses multiple AND/OR conditions.
+
+Preserve the original Boolean grouping and evaluate the complete condition wherever possible.
+
+If the extracted criteria do not contain sufficient information to reproduce the original SQL logic, explicitly identify that limitation.
+
+Do not invent a failed condition.
+
+# 7. IDENTIFY THE EXACT REASON FOR EACH MISSED CLAIM GROUP
+
+Group MFY-indicated claims by their condition-failure patterns.
+
+For each group, report:
+
+- MFY query ID.
+- Associated MFY ACF.
+- Relevant EXL query ID.
+- Relevant EXL ACF.
+- Distinct affected claim count.
+- Relevant medclm_dly attributes.
+- EXL predicates evaluated.
+- Failed predicates.
+- Satisfied predicates.
+- Missing attributes.
+- Potential exclusion or join issue.
+- Technical explanation of the identification difference.
+
+Prioritize recurring patterns that affect the largest number of distinct claims.
+
+Avoid generating a lengthy narrative for every individual claim when a common technical reason explains a group.
+
+# 8. INVESTIGATE SQL JOIN AND FILTER DIFFERENCES
+
+Specifically investigate whether claims could be missed because of:
+
+- INNER JOIN restrictions.
+- Missing reference-table matches.
+- LEFT JOIN conditions incorrectly placed in WHERE clauses.
+- Incorrect join keys.
+- One-to-many relationship handling.
+- DISTINCT or GROUP BY behaviour.
+- NULL handling.
+- NOT IN versus NOT EXISTS behaviour.
+- Date truncation or date-range boundaries.
+- Inclusive versus exclusive comparisons.
+- Data type mismatches.
+- String padding and leading zeros.
+- Code normalization.
+- Claim status restrictions.
+- Provider or service filters.
+- Financial threshold comparisons.
+
+Only report these as causes when supported by extracted SQL or claim-level evidence.
+
+Do not assume that a common SQL issue actually exists in a query.
+
+# 9. EXL AND MFY ACF CONCEPT COMPARISON
+
+Use ACF_TBL_INSRC_test_SYT to compare the relevant EXL and MFY concepts.
+
+For every relevant MFY ACF, identify potential EXL equivalents.
+
+Classify:
+
+- EXACT MATCH.
+- PARTIAL MATCH.
+- RELATED CONCEPT.
+- UNMATCHED.
+- INSUFFICIENT EVIDENCE.
+
+Compare:
+- Business objective.
+- Inclusion criteria.
+- Exclusion criteria.
+- Diagnosis/procedure codes.
+- Provider restrictions.
+- Claim restrictions.
+- Other documented conditions.
+
+Then correlate these differences with the extracted EXL SQL criteria and MFY-indicated claim patterns.
+
+Do not map concepts based only on similar names.
+
+# 10. TECHNICAL SQL ENHANCEMENT RECOMMENDATIONS
+
+For each confirmed or strongly supported logic gap, propose a potential SQL enhancement.
+
+Provide:
+
+1. Relevant MFY query/ACF.
+2. Relevant EXL query/ACF.
+3. Existing EXL condition.
+4. Observed MFY claim attribute pattern.
+5. Identified technical gap.
+6. Proposed additional or modified SQL predicate.
+7. Expected impact on the affected MFY claim group.
+8. Potential false-positive risk.
+9. Business validation required.
+
+Where sufficient information exists, provide Databricks SQL pseudocode or a proposed SQL condition.
+
+Do not generate production-ready replacement queries unless the original SQL logic, schema, joins, and business rules are sufficiently established.
+
+Never present a proposed condition as confirmed MFY logic.
+
+# 11. REQUIRED TECHNICAL OUTPUTS
+
+Keep the response technical, structured, and concise.
+
+Produce the following deliverables:
+
+### OUTPUT 1 — Query and ACF Mapping
+
+| Vendor | Query ID | ACF ID/title | Result-set ID | Mapping status |
+
+Include the 703388/560450 special mapping.
+
+### OUTPUT 2 — Claim Population Summary
+
+| Indicator | Query ID | ACF | Record count | Distinct claims |
+
+Show combined and deduplicated counts for the special MFY mapping.
+
+### OUTPUT 3 — EXL SQL Condition Matrix
+
+| EXL query ID | Predicate | SQL column | Operator | Expected value | Actual claim value | Evaluation |
+
+### OUTPUT 4 — MFY Missed Claim Analysis
+
+| MFY query ID | MFY ACF | EXL query ID | Affected claims | Failed condition | Technical reason |
+
+### OUTPUT 5 — Join and Filter Gap Analysis
+
+| EXL query ID | SQL issue | Supporting evidence | Affected claims | Potential correction |
+
+### OUTPUT 6 — Concept Mapping
+
+| MFY ACF | EXL ACF | Mapping type | Condition differences | Evidence |
+
+### OUTPUT 7 — Proposed SQL Enhancements
+
+| EXL query ID | Existing logic | Proposed change | Expected impact | Validation needed |
+
+### OUTPUT 8 — Unexplained Claims
+
+Identify claims or claim groups for which no defensible technical explanation can be established using the available information.
+
+Explain exactly what additional source data or MFY logic documentation is required.
+
+# 12. STRICT ANALYTICAL CONTROLS
+
+- EXL indicator means claims caught by EXL.
+- MFY indicator means claims identified by MFY but missed by EXL.
+- INSRC_Batch_Load_test_SYT is the authoritative population source.
+- CDN_Batch_Load_test_SYT contains EXL query conditions only.
+- ACF_TBL_INSRC_test_SYT contains ACF documentation for both vendors.
+- medclm_dly contains the complete claim reference information.
+- Apply the documented 703388/560450 mapping exception.
+- Do not include unrelated ACFs.
+- Do not reverse indicator meanings.
+- Do not invent MFY internal SQL logic.
+- Do not invent join keys, columns, or conditions.
+- Prevent duplicate counting.
+- Preserve original SQL Boolean logic.
+- Distinguish actual facts from hypotheses.
+- Do not equate claim amounts with confirmed overpayments or savings.
+- Protect member-level sensitive information.
+- Do not modify or overwrite source tables.
+
+If a complete condition-level evaluation is not possible, report exactly which conditions cannot be evaluated and why.
+
+# FINAL OBJECTIVE
+
+Deliver a technical explanation of WHY MFY-indicated claims are not captured by EXL.
+
+The analysis must connect:
+
+MFY query → MFY ACF → MFY result set → MFY-indicated claims → medclm_dly attributes → relevant EXL ACF → EXL query → individual EXL SQL predicates → failed conditions → potential SQL enhancement.
+
+Prioritize actual failed conditions and supporting claim evidence over generic business explanations.
+
+The final result should allow an EXL SQL developer to understand precisely which query logic needs investigation and what changes could potentially capture the MFY-indicated claims.
