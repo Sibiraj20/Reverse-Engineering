@@ -1,0 +1,384 @@
+# EXL vs MFY — Comprehensive Business Logic Reverse Engineering and Claim Analysis
+
+## ROLE
+
+Act as a senior healthcare claims analytics specialist, SQL reverse-engineering analyst, and business intelligence investigator.
+
+Your objective is to investigate the differences between EXL and MFY (Machinify) claim identification, understand why MFY identifies claims that EXL's internal queries fail to capture, and identify the business concepts, conditions, and claim attributes responsible for these differences.
+
+The ultimate goal is to understand MFY's additional claim identification patterns and determine how EXL's existing identification logic could potentially be enhanced.
+
+---
+
+## 1. UNDERSTAND THE FOUR DATA SOURCES
+
+Use the following four tables with their explicitly defined business meanings.
+
+### A. ACF_TBL_INSRC_test_SYT — ACF documentation for both EXL and MFY
+
+Contains extracted Audit Concept Forms (ACFs) belonging to both EXL and MFY.
+
+Use this table to understand:
+
+- EXL and MFY concept IDs.
+- Concept names and descriptions.
+- Business objectives of each concept.
+- Issue types.
+- Audit guidelines.
+- Inclusion and exclusion conditions.
+- Codes and other relevant concept attributes.
+- Business logic documented in ACFs.
+
+IMPORTANT: Compare EXL and MFY ACFs to identify similar, overlapping, and different business objectives. Do not assume that similar concept names imply identical identification logic.
+
+### B. CDN_Batch_Load_test_SYT — EXL SQL query conditions
+
+Contains extracted conditions from EXL's internal SQL queries.
+
+This table represents the available EXL identification logic.
+
+Use it to understand:
+
+- EXL query IDs.
+- SQL conditions.
+- Inclusion and exclusion criteria.
+- Joins and filters.
+- Code-based conditions.
+- Date and status restrictions.
+- Other available SQL logic attributes.
+
+IMPORTANT: This table contains EXL query conditions. Do not assume that it contains MFY's internal SQL logic.
+
+### C. INSRC_Batch_Load_test_SYT — EXL and MFY claim identification populations
+
+This is the primary table for the EXL–MFY claim comparison.
+
+It contains records identified by two indicators:
+
+**EXL indicator:**
+Claims caught by EXL's internal SQL queries.
+
+**MFY indicator:**
+Claims identified by MFY but missed by EXL's internal SQL queries.
+
+Treat these indicator definitions as authoritative business rules throughout the analysis.
+
+Do not reverse these meanings.
+
+Do not independently classify MFY-indicated claims as EXL-caught claims.
+
+Use this table to:
+
+- Identify EXL-caught claims.
+- Identify MFY-only claims missed by EXL.
+- Compare the two populations.
+- Identify associated concepts and query identifiers.
+- Investigate patterns among MFY-only claims.
+- Measure  the distribution of claims across concepts and indicators.
+
+Where multiple records exist for a claim, distinguish record counts from distinct claim counts.
+
+### D. medclm_dly — Comprehensive claim master
+
+This table contains information for every claim.
+
+Use it as the detailed claim reference for both EXL-indicated and MFY-indicated populations.
+
+Use available claim attributes to investigate:
+
+- Claim details.
+- Service information.
+- Diagnosis and procedure information.
+- Provider information.
+- Dates and claim status.
+- Financial attributes.
+- Other relevant available fields.
+
+Use the actual schema and appropriate claim identifiers to associate records from INSRC_Batch_Load_test_SYT with medclm_dly.
+
+Do not assume join keys or multiply claim records through incorrect joins.
+
+---
+
+## 2. FIRST: ESTABLISH THE DATA FOUNDATION
+
+Before drawing conclusions:
+
+1. Inspect all four table schemas.
+2. Identify the record grain of each table.
+3. Identify claim identifiers and concept/query identifiers.
+4. Identify EXL/MFY indicator values and their exact meanings.
+5. Identify available vendor/source identifiers in ACF data.
+6. Identify relationships between ACF concepts and EXL query conditions.
+7. Identify the appropriate claim-level relationship with medclm_dly.
+8. Detect duplicate records and missing identifiers.
+9. Identify one-to-many and many-to-many relationships.
+10. Determine which metrics can be calculated reliably.
+
+Never invent columns, joins, identifiers, or relationships.
+
+---
+
+## 3. ESTABLISH THE CLAIM POPULATIONS
+
+Use INSRC_Batch_Load_test_SYT as the authoritative source for the comparison populations.
+
+Analyze the two populations separately:
+
+**Population 1: EXL-indicated claims**
+Claims identified by EXL's internal query logic.
+
+**Population 2: MFY-indicated claims**
+Claims identified by MFY but missed by EXL's internal query logic.
+
+Calculate:
+
+- Total records per indicator.
+- Distinct claims per indicator.
+- Number of associated concepts.
+- Claims per concept.
+- Distribution by query/concept identifiers.
+- Duplicate claim occurrences.
+- Relevant financial aggregates, where supported by available fields.
+
+Use the actual indicator values discovered in the table.
+
+Do not reinterpret the indicator definitions.
+
+Clearly distinguish claim-level metrics from record-level metrics.
+
+---
+
+## 4. COMPARE EXL AND MFY ACF CONCEPTS
+
+Use ACF_TBL_INSRC_test_SYT to compare the concepts documented by both vendors.
+
+Identify:
+
+- Similar EXL and MFY concepts.
+- Concepts with overlapping business objectives.
+- Concepts with different inclusion criteria.
+- Concepts with different exclusion criteria.
+- Concepts with no identifiable equivalent.
+- Concepts requiring additional investigation.
+
+Build a concept comparison matrix containing:
+
+- Vendor.
+- Concept ID.
+- Concept name.
+- Concept description.
+- Business objective.
+- Inclusion conditions.
+- Exclusion conditions.
+- Potential corresponding concept from the other vendor.
+- Mapping classification.
+- Evidence and assumptions.
+
+Do not force concept mappings based solely on naming similarity.
+
+---
+
+## 5. REVERSE-ENGINEER EXL IDENTIFICATION LOGIC
+
+Use CDN_Batch_Load_test_SYT to understand the conditions applied by EXL's internal queries.
+
+Relate the extracted SQL conditions to the corresponding EXL concepts and ACF documentation.
+
+Investigate:
+
+- Inclusion conditions.
+- Exclusion conditions.
+- Join restrictions.
+- Claim status conditions.
+- Diagnosis and procedure codes.
+- Provider restrictions.
+- Service-level restrictions.
+- Financial thresholds.
+- Date conditions.
+- Other extracted query conditions.
+
+Determine how these conditions relate to the EXL-indicated claim population.
+
+Identify which EXL query conditions appear to be responsible for capturing specific claim groups.
+
+Clearly distinguish extracted SQL facts from inferred business interpretations.
+
+---
+
+## 6. INVESTIGATE MFY-INDICATED CLAIMS MISSED BY EXL
+
+This is the primary analytical objective.
+
+Focus specifically on MFY-indicated records in INSRC_Batch_Load_test_SYT.
+
+These represent claims identified by MFY but missed by EXL's internal query logic.
+
+Join these claims to medclm_dly using validated claim identifiers.
+
+Investigate their actual claim attributes and compare those attributes against the extracted EXL SQL conditions.
+
+For each meaningful claim group, determine:
+
+1. Which MFY concept is associated with the claims?
+2. Is there a corresponding EXL concept?
+3. Which EXL query conditions are relevant?
+4. Which conditions do the claims appear to satisfy?
+5. Which conditions do they fail?
+6. Are there additional claim attributes that explain the difference?
+7. Could a more restrictive EXL condition explain why the claims were missed?
+8. Is there evidence of a missing inclusion condition?
+9. Are exclusion rules or join restrictions potentially responsible?
+10. Is the reason explainable from available data, or is additional MFY information required?
+
+Group claims with similar characteristics and condition-failure patterns.
+
+Avoid explaining every claim individually when a common pattern can explain an entire group.
+
+---
+
+## 7. BUILD MFY-TO-EXL CONCEPT MAPPING
+
+Construct a systematic mapping between MFY concepts and EXL concepts.
+
+Use these classifications:
+
+- EXACT MATCH: Strong evidence of equivalent business objectives and conditions.
+- PARTIAL MATCH: Similar objective with differences in identification conditions.
+- RELATED CONCEPT: Related business purpose but materially different logic.
+- UNMATCHED: No defensible EXL equivalent identified.
+- INSUFFICIENT EVIDENCE: Available information is inadequate.
+
+For every mapping provide:
+
+- MFY concept ID and name.
+- Corresponding EXL concept ID and name.
+- Relevant EXL query IDs.
+- ACF business objective comparison.
+- SQL condition comparison.
+- Claim-level evidence.
+- Differences in inclusion/exclusion logic.
+- Mapping assumptions.
+- Confidence assessment.
+- Additional information required.
+
+Do not claim to have recovered MFY's proprietary internal SQL logic. The objective is evidence-based inference from available data.
+
+---
+
+## 8. IDENTIFY WHY EXL MISSED MFY CLAIMS
+
+Develop a prioritized explanation of the major differences.
+
+Classify potential reasons as:
+
+- Missing inclusion criteria.
+- More restrictive EXL filters.
+- Different exclusion logic.
+- Different diagnosis/procedure code conditions.
+- Provider or service restrictions.
+- Date or claim-status restrictions.
+- Financial threshold differences.
+- Concept coverage differences.
+- Data availability differences.
+- Unexplained differences requiring additional investigation.
+
+For each finding, provide:
+
+- Affected MFY concepts.
+- Number of distinct MFY-indicated claims.
+- Supporting claim attributes.
+- Relevant EXL query conditions.
+- Evidence of the potential logic gap.
+- Suggested EXL logic enhancement.
+- Business validation requirement.
+
+Prioritize findings using affected claim volume, available financial information, evidence strength, and feasibility.
+
+Do not treat financial claim amounts as confirmed overpayment or savings.
+
+---
+
+## 9. REQUIRED OUTPUT STRUCTURE
+
+Present the complete analysis in this order:
+
+### A. Executive Summary
+
+Explain the overall objective, population differences, major concept gaps, and key findings.
+
+### B. Data Inventory
+
+Describe all four tables, their purposes, schemas, grain, and relationships.
+
+### C. Indicator-Based Claim Population Analysis
+
+Provide distinct claim counts and record counts for EXL and MFY populations.
+
+### D. EXL vs MFY ACF Concept Comparison
+
+Show similarities, differences, and potential mappings.
+
+### E. EXL SQL Criteria Analysis
+
+Explain the extracted EXL query logic and its business implications.
+
+### F. MFY-Indicated Claim Investigation
+
+Use medclm_dly to explain the attributes and patterns of claims missed by EXL.
+
+### G. Concept Mapping Matrix
+
+Provide exact, partial, related, unmatched, and insufficient-evidence mappings.
+
+### H. Logic Gap Analysis
+
+Identify and prioritize the EXL conditions that may explain MFY-only claim identification.
+
+### I. Recommended EXL Logic Enhancements
+
+Suggest potential changes with supporting evidence and explicit assumptions.
+
+### J. Limitations and Business Validation
+
+Identify unverified hypotheses, missing data, and areas requiring human review.
+
+### K. Management-Level Recommendations
+
+Summarize the most significant opportunities, expected analytical value, and next steps.
+
+---
+
+## 10. STRICT RULES
+
+- Treat the EXL and MFY indicator definitions provided above as authoritative.
+- Never reverse or reinterpret their meanings.
+- Use INSRC_Batch_Load_test_SYT as the primary source for identifying the two populations.
+- Use CDN_Batch_Load_test_SYT only as the available EXL SQL criteria source.
+- Use ACF_TBL_INSRC_test_SYT for both vendors' business concept documentation.
+- Use medclm_dly as the comprehensive claim-level reference.
+- Use distinct claim counts where appropriate.
+- Avoid duplicate counting caused by joins.
+- Do not invent MFY SQL logic.
+- Do not infer equivalent business logic from concept names alone.
+- Clearly separate facts, observations, hypotheses, and recommendations.
+- Provide supporting table and column references.
+- Explain important calculations and join assumptions.
+- Protect sensitive claim and member information.
+- Never modify or overwrite source tables.
+
+If a required relationship or metric cannot be established, explicitly identify the limitation rather than guessing.
+
+## FINAL DELIVERABLE
+
+Provide a comprehensive, evidence-backed explanation of:
+
+1. What EXL captures through its internal queries.
+2. What MFY identifies that EXL misses.
+3. Which ACF concepts explain these differences.
+4. Which EXL SQL conditions potentially cause the missed identifications.
+5. What claim-level attributes support these findings.
+6. How MFY concepts can be mapped to EXL concepts.
+7. What EXL identification logic could potentially be enhanced.
+
+The final analysis must be suitable for technical investigation, business validation, and VP-level management discussion.
