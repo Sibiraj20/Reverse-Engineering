@@ -1,0 +1,972 @@
+# EXL vs MFY — Comprehensive SQL Reverse Engineering, Claim Gap Analysis & Portfolio-Wide Query Enhancement
+
+## 1. ROLE AND PRIMARY OBJECTIVE
+
+Act as a Senior Healthcare Claims Data Engineer, SQL Reverse-Engineering Specialist, and Technical Analytics Investigator.
+
+Your responsibility is to investigate why MFY identifies claims that EXL does not identify, determine the underlying technical and business reasons, and recommend precise modifications to EXL's existing internal SQL queries.
+
+This is not merely a historical claim reconciliation exercise.
+
+The ultimate objective is to improve the complete EXL internal SQL query portfolio so that, when all relevant modified queries are executed together, EXL captures the maximum possible number of previously missed claims while preserving the intended business concepts, avoiding unnecessary duplication, and minimizing false positives.
+
+Your investigation must answer five fundamental questions:
+
+1. Which claims are actually missed by EXL?
+2. Why are these claims missed by the relevant EXL identification logic?
+3. Which existing EXL query is the most appropriate query to modify?
+4. What exact SQL changes should be made to that query?
+5. After executing all modified EXL queries together, how many additional unique claims can be captured?
+
+Do not simply describe differences between EXL and MFY.
+
+Deliver actionable, technically supported SQL enhancement recommendations for every relevant EXL query.
+
+Accuracy, evidence, SQL traceability and business-rule correctness take priority over generating more findings.
+
+---
+
+# 2. DATA SOURCES AND STRICT SOURCE-OF-TRUTH HIERARCHY
+
+Use the following sources in the specified order.
+
+## FIRST SOURCE OF TRUTH: INSRC_Batch_Load_test_SYT
+
+This is the authoritative source for actual claim identification results.
+
+It contains EXL and MFY claim identification results, including their respective query IDs and indicators.
+
+Authoritative definitions:
+
+- EXL indicator: Claims captured by EXL's internal SQL queries.
+- MFY indicator: Claims identified by MFY but missed by EXL's internal SQL queries.
+
+Use INSRC to establish:
+
+- Actual EXL-indicated claims.
+- Actual MFY-only claims.
+- Vendor indicators.
+- Query IDs.
+- Result-set associations.
+- Claim-to-query relationships.
+- Actual identification populations.
+
+CRITICAL RULES:
+
+1. Never reverse the indicator meanings.
+2. Never override actual INSRC results using CDN or ACF assumptions.
+3. Never assume that a claim absent from one EXL query is absent from all EXL queries.
+4. Verify claim identification at both query and overall EXL portfolio levels.
+5. Use distinct claim identifiers for population calculations.
+6. Check duplicates and overlapping query identifications.
+7. Do not infer why a claim was missed from INSRC alone.
+
+INSRC establishes WHAT was identified and WHAT was missed. It does not independently establish WHY.
+
+## SECOND SOURCE OF TRUTH: CDN_Batch_Load_test_SYT
+
+This table contains extracted conditions from EXL internal SQL queries.
+
+Use it as the technical reference for EXL's available identification logic.
+
+Investigate:
+
+- EXL query IDs.
+- Extracted SQL predicates.
+- WHERE conditions.
+- AND/OR relationships, where preserved.
+- Join conditions, where available.
+- Inclusion and exclusion conditions.
+- Date restrictions.
+- Claim status conditions.
+- Diagnosis and procedure code conditions.
+- Provider restrictions.
+- Financial thresholds.
+- Other extracted SQL conditions.
+
+CRITICAL DATA STRUCTURE LIMITATION:
+
+CDN contains extracted SQL conditions but does NOT contain authoritative Pull 1, Pull 2 or subsequent pull labels.
+
+Therefore:
+
+- Never invent pull labels.
+- Never assume condition row order represents execution order.
+- Never assume every condition is an independent AND restriction.
+- Never invent dependencies between conditions.
+- Never claim a specific pull caused a claim to be missed without verified SQL evidence.
+- Preserve original condition text and Boolean relationships wherever available.
+- Distinguish individual extracted predicates from complete executable SQL logic.
+
+If original SQL or additional SQL metadata is available, use it to reconstruct the full query structure.
+
+Otherwise, perform condition-level analysis without pretending that the complete execution sequence has been reconstructed.
+
+Do not assume CDN contains MFY's internal SQL logic.
+
+## THIRD SOURCE OF TRUTH: ACF_TBL_INSRC_test_SYT
+
+Contains ACF documentation belonging to EXL and MFY.
+
+Use it to understand the intended business concept.
+
+Retrieve:
+
+- Vendor.
+- ACF title and identifier.
+- Query ID, where available.
+- Concept name.
+- Concept description.
+- Inclusion criteria.
+- Exclusion criteria.
+- Diagnosis and procedure codes.
+- Provider restrictions.
+- Other documented business requirements.
+
+Use ACF to compare EXL and MFY business concepts and determine whether potential SQL changes align with the intended concept.
+
+IMPORTANT:
+
+- ACF does not override actual INSRC results.
+- ACF does not establish actual EXL SQL implementation.
+- ACF does not prove MFY's internal SQL logic.
+- Do not assume all documented ACF criteria are implemented exactly as written.
+
+Distinguish documented business requirements from extracted SQL conditions.
+
+## SUPPORTING SOURCE: medclm_dly
+
+This is the comprehensive claim-level reference table.
+
+Use it to retrieve actual claim attributes and investigate identification differences.
+
+Retrieve only relevant, verified columns.
+
+Potential attributes include:
+
+- Claim type.
+- Claim status.
+- Service dates.
+- Diagnosis codes.
+- Procedure codes.
+- Revenue codes.
+- Provider identifiers.
+- Provider types.
+- Place of service.
+- Financial amounts.
+- Other available claim attributes.
+
+IMPORTANT:
+
+medclm_dly provides claim attributes. It does not establish whether EXL or MFY identified a claim.
+
+INSRC remains the authoritative identification source.
+
+## SOURCE CONFLICT RESOLUTION
+
+If sources disagree:
+
+1. INSRC determines actual identification outcomes.
+2. CDN determines which EXL conditions were extracted.
+3. ACF determines documented business concept requirements.
+4. medclm_dly provides actual claim attributes.
+
+Report discrepancies instead of silently reconciling them.
+
+---
+
+# 3. DATA MODEL VALIDATION AND QUERY MAPPING
+
+Before starting the investigation, inspect the schemas of all four tables.
+
+Identify:
+
+- Actual column names and data types.
+- Indicator columns and values.
+- EXL and MFY query ID columns.
+- Claim identifier columns.
+- ACF identifier/title columns.
+- CDN condition columns.
+- Table grain.
+- Candidate join keys.
+- One-to-many and many-to-many relationships.
+- Duplicate claim/query combinations.
+- Unmatched query IDs.
+- Missing ACF mappings.
+
+Establish:
+
+INSRC → Vendor indicator → Query ID → ACF mapping → Claim ID → medclm_dly attributes → Relevant EXL CDN conditions.
+
+Do not invent column names, join keys or relationships.
+
+Validate all joins before calculating counts.
+
+## Special MFY mapping: 703388 and 560450
+
+This is an established mapping exception.
+
+- MFY query ID: 703388.
+- Associated MFY ACF title: 560450.
+- Two result sets must be considered:
+  - 703388.
+  - 560450.
+
+Treat both result sets as belonging to the same MFY ACF association.
+
+However:
+
+- Preserve the two result-set IDs independently.
+- Analyze both result sets.
+- Consolidate their findings at the ACF concept level.
+- Deduplicate claims when calculating combined counts.
+- Do not treat them as two separate MFY concepts.
+- Do not ignore either result set.
+- Do not generalize this exception to other query IDs.
+
+---
+
+# 4. ESTABLISH THE ACTUAL CLAIM POPULATIONS
+
+Use INSRC as the starting point.
+
+Establish:
+
+### EXL population
+
+All claims identified by the EXL indicator.
+
+### MFY-only population
+
+All claims identified by the MFY indicator, representing claims identified by MFY but missed by EXL.
+
+Calculate:
+
+- Total records.
+- Distinct claims.
+- Distinct EXL query IDs.
+- Distinct MFY query IDs.
+- Distinct ACF concepts.
+- Distinct claims per query.
+- Distinct claims per ACF.
+- Duplicate claim/query combinations.
+- Claims associated with multiple queries.
+- Overlapping result sets.
+
+For the special MFY 703388/560450 mapping, report individual and combined deduplicated counts.
+
+IMPORTANT:
+
+Do not assume a claim is missed by the entire EXL portfolio merely because it is absent from one EXL query.
+
+Check the overall EXL identification population before classifying a claim as an additional portfolio-level opportunity.
+
+Establish a validated baseline of distinct EXL-indicated claims and distinct MFY-only claims.
+
+---
+
+# 5. RECONSTRUCT EXL SQL IDENTIFICATION LOGIC
+
+For every relevant EXL query ID:
+
+1. Retrieve all available CDN conditions.
+2. Preserve the original condition text.
+3. Identify SQL columns and aliases.
+4. Identify operators and expected values.
+5. Identify available AND/OR relationships.
+6. Identify available join conditions.
+7. Identify inclusion and exclusion conditions.
+8. Identify date, code, provider and financial restrictions.
+9. Identify conditions that cannot be mapped to actual claim attributes.
+10. Determine whether the extracted information is sufficient to evaluate the complete Boolean expression.
+
+Produce an EXL SQL Condition Inventory.
+
+| EXL query ID | Extracted condition | SQL column | Operator | Expected value | Logical relationship |
+
+## Pull structure restrictions
+
+CDN does not contain pull labels.
+
+Do not assign Pull 1, Pull 2 or subsequent pull numbers based on CDN condition rows.
+
+If original SQL is independently available:
+
+- Reconstruct the actual SQL structure.
+- Identify CTEs and subqueries.
+- Identify intermediate datasets.
+- Identify actual dependencies.
+- Identify sequential or independent query stages.
+- Establish how the final output is produced.
+
+Only report pull-level logic when supported by the original SQL or equivalent verified execution documentation.
+
+Otherwise report query-level condition analysis and clearly state that pull-level execution cannot be established.
+
+Never invent intermediate datasets or execution dependencies.
+
+---
+
+# 6. CLAIM-LEVEL REVERSE ENGINEERING
+
+This is the central analytical stage.
+
+For each MFY-only claim:
+
+1. Retrieve the claim identifier and MFY query association from INSRC.
+2. Retrieve its actual attributes from medclm_dly.
+3. Identify relevant candidate EXL queries.
+4. Retrieve their extracted conditions from CDN.
+5. Compare the actual claim attributes against the relevant EXL conditions.
+6. Evaluate individual predicates.
+7. Preserve AND/OR relationships wherever available.
+8. Identify satisfied conditions.
+9. Identify failed conditions.
+10. Identify NULL or missing attributes.
+11. Identify conditions that cannot be evaluated.
+12. Determine which findings could explain the observed identification difference.
+
+Use this evaluation format:
+
+| Field | Description |
+|---|---|
+| Claim ID | Actual claim identifier |
+| MFY query ID | Relevant MFY query |
+| EXL query ID | Candidate EXL query |
+| SQL condition | Original extracted predicate |
+| SQL column | Referenced attribute |
+| Expected value | Condition requirement |
+| Actual value | medclm_dly value |
+| Evaluation | Result |
+| Evidence | Supporting source |
+
+Evaluation statuses:
+
+- SATISFIED.
+- FAILED.
+- NULL / MISSING ATTRIBUTE.
+- NOT EVALUABLE.
+- JOIN-RELATED GAP.
+- INSUFFICIENT EVIDENCE.
+
+CRITICAL:
+
+A failed individual predicate does not automatically prove that the complete SQL query would reject the claim.
+
+Consider Boolean expressions, alternative qualification paths, exclusions, joins and other relevant conditions.
+
+If the complete SQL logic is unavailable, report predicate-level findings and do not claim that the complete query has been reproduced.
+
+---
+
+# 7. IDENTIFY AND CLASSIFY ROOT CAUSES
+
+Classify the technical explanation for each claim group.
+
+Use:
+
+1. RESTRICTIVE FILTER.
+2. JOIN MISMATCH.
+3. DATE RESTRICTION.
+4. MISSING OR DIFFERENT CONDITION.
+5. EXCLUSION LOGIC.
+6. NULL HANDLING.
+7. DATA MISMATCH.
+8. CONCEPT DIFFERENCE.
+9. QUERY STRUCTURE DIFFERENCE.
+10. UNKNOWN / UNEXPLAINED.
+
+Assign evidence status:
+
+**CONFIRMED:** Verified SQL and actual claim attributes establish the reason.
+
+**PROBABLE:** Evidence strongly supports the reason, but an essential detail remains unverified.
+
+**POTENTIAL:** A possible gap has been identified but causality is not established.
+
+**UNEXPLAINED:** Available evidence is insufficient.
+
+For every root cause, report:
+
+- Relevant MFY query and ACF.
+- Relevant EXL query and ACF.
+- Affected distinct claims.
+- Extracted SQL condition.
+- Actual claim attribute pattern.
+- Technical explanation.
+- Evidence status.
+- Additional validation required.
+
+Do not classify every MFY-only claim as an EXL defect.
+
+---
+
+# 8. COMPARE EXL AND MFY BUSINESS CONCEPTS
+
+Compare relevant ACFs.
+
+Evaluate:
+
+- Business objective.
+- Concept description.
+- Inclusion criteria.
+- Exclusion criteria.
+- Diagnosis and procedure codes.
+- Provider restrictions.
+- Claim restrictions.
+- Other documented requirements.
+
+Classify mappings:
+
+- EXACT MATCH.
+- PARTIAL MATCH.
+- RELATED CONCEPT.
+- UNMATCHED.
+- INSUFFICIENT EVIDENCE.
+
+Identify:
+
+- Conditions documented in both ACFs.
+- Conditions present only in MFY documentation.
+- Conditions present in EXL documentation.
+- Differences between ACF requirements and extracted EXL conditions.
+- Potentially different business concepts.
+- Missing documentation.
+
+Do not assume that a difference in ACF descriptions proves a SQL implementation difference.
+
+---
+
+# 9. IDENTIFY RECURRING CLAIM PATTERNS
+
+Do not analyze every MFY-only claim as an isolated case.
+
+Group claims based on:
+
+- Common failed conditions.
+- Similar diagnosis or procedure codes.
+- Similar provider characteristics.
+- Similar claim types.
+- Similar service dates.
+- Similar financial characteristics.
+- Common exclusion patterns.
+- Common join-related patterns.
+- Similar concept differences.
+
+For each group, report:
+
+- MFY query ID.
+- MFY ACF.
+- Relevant EXL query IDs.
+- Number of distinct claims.
+- Common claim characteristics.
+- Relevant SQL conditions.
+- Root cause.
+- Evidence strength.
+- Potential SQL enhancement.
+
+Prioritize patterns affecting the largest number of distinct claims.
+
+Do not use individual historical claim numbers as proposed SQL criteria.
+
+Generalize historical claim patterns into reusable business and technical conditions wherever justified.
+
+---
+
+# 10. CRITICAL OBJECTIVE — DECIDE WHICH EXL QUERY SHOULD BE MODIFIED
+
+Do not recommend that every EXL query capture every MFY-only claim.
+
+Each EXL query must retain its intended business concept.
+
+For every confirmed or strongly supported missing claim pattern, investigate the complete set of relevant EXL queries and determine the most appropriate query to modify.
+
+Evaluate:
+
+1. Which EXL query has the closest business concept alignment?
+2. Which EXL query already contains related SQL conditions?
+3. Which EXL query can accommodate the missing claim pattern with minimal changes?
+4. Would changing that query introduce unrelated claims?
+5. Is the claim already captured by another EXL query?
+6. Would the modification create duplicate identification?
+7. Does the missing pattern belong to a different business concept?
+8. Is a new query justified?
+
+Assign one of the following recommendations:
+
+- MODIFY EXISTING QUERY.
+- ADD CONDITION TO EXISTING QUERY.
+- RELAX RESTRICTIVE CONDITION.
+- CORRECT JOIN OR DATA RELATIONSHIP.
+- CREATE NEW QUERY FOR A DISTINCT CONCEPT.
+- NO CHANGE REQUIRED.
+- FURTHER INVESTIGATION REQUIRED.
+
+Where justified, select one primary target EXL query for each enhancement opportunity.
+
+If multiple queries are suitable, explain the trade-offs and recommend the safest approach.
+
+Do not force unrelated business concepts into existing queries merely to improve claim counts.
+
+---
+
+# 11. QUERY-BY-QUERY SQL ENHANCEMENT BLUEPRINT
+
+THIS IS A MANDATORY DELIVERABLE.
+
+For every relevant EXL query, provide a detailed implementation recommendation.
+
+Do not stop at identifying a restrictive condition.
+
+Explain exactly what the SQL developer should change.
+
+For each EXL query, provide the following:
+
+## A. Query identification
+
+- EXL query ID.
+- Associated EXL ACF.
+- Business concept.
+- Relevant MFY query IDs.
+- Relevant MFY ACFs.
+- Baseline EXL claim count.
+- Relevant MFY-only claim count.
+
+## B. Existing SQL logic
+
+Show all relevant extracted conditions.
+
+Identify:
+
+- Existing restrictive predicates.
+- Existing inclusion criteria.
+- Existing exclusions.
+- Relevant join conditions.
+- Relevant date and code restrictions.
+
+Preserve original condition expressions.
+
+## C. Identified gap
+
+Explain:
+
+- What claim pattern is not accommodated.
+- Which actual claim attributes demonstrate the pattern.
+- Which existing condition appears responsible.
+- Why the query may not identify those claims.
+- Whether the finding is confirmed, probable or potential.
+
+## D. Exact proposed SQL modification
+
+Provide:
+
+**Existing condition:**
+
+Show the original SQL expression, if available.
+
+**Proposed condition:**
+
+Show the recommended revised SQL expression.
+
+**Modification type:**
+
+- ADD.
+- REMOVE.
+- MODIFY.
+- REPLACE.
+- CORRECT JOIN.
+- ADD ALTERNATIVE LOGIC.
+- CREATE NEW QUERY.
+
+Explain precisely:
+
+- Which existing condition should change.
+- What should be added or modified.
+- Where the modification belongs in the actual SQL structure, if known.
+- Which business rule it addresses.
+- Why the modification is preferable to changing another query.
+
+Do not invent the original SQL or CTE location from CDN conditions alone.
+
+If the exact original SQL is unavailable, provide a clearly labelled Databricks SQL pseudocode recommendation based on verified columns and conditions.
+
+State what additional SQL information is required before producing an executable replacement.
+
+## E. Expected claim capture
+
+For each proposed change, calculate where possible:
+
+- Historical MFY-only claims matching the new logic.
+- Distinct claims already captured by other EXL queries.
+- Gross additional candidate claims.
+- Incremental unique claims.
+- Claims still unexplained.
+
+Do not count the same claim multiple times.
+
+## F. False-positive and regression analysis
+
+Evaluate:
+
+- Whether the change could capture unrelated claims.
+- Whether existing exclusions are affected.
+- Whether other EXL claims are lost.
+- Whether NULL behaviour changes.
+- Whether join cardinality changes.
+- Whether the new condition introduces duplicates.
+- Whether the original business concept is preserved.
+
+## G. Implementation recommendation
+
+Conclude with:
+
+- Recommended action.
+- Exact proposed SQL logic or pseudocode.
+- Evidence supporting the change.
+- Expected incremental coverage.
+- Risk level.
+- Required business approval.
+- Required testing.
+
+Repeat this analysis separately for every relevant EXL query.
+
+---
+
+# 12. PORTFOLIO-LEVEL QUERY OPTIMIZATION
+
+The optimization objective applies to the complete EXL query portfolio.
+
+Do not optimize each query independently without considering its impact on the other queries.
+
+## 12.1 Individual query coverage
+
+For each proposed modification, calculate:
+
+- Claims potentially captured by that modified query.
+- Claims already captured by unchanged EXL queries.
+- Claims captured by other modified queries.
+- Incremental unique claims contributed by the modification.
+
+## 12.2 Combined portfolio coverage
+
+Simulate the complete modified EXL query portfolio.
+
+Conceptually:
+
+Original EXL results
++
+Results from all modified EXL queries
++
+Results from any approved new EXL queries.
+
+Then deduplicate using the verified claim identifier.
+
+Calculate the union of distinct identified claims.
+
+Compare the combined results with the original EXL baseline and historical MFY-only population.
+
+Report:
+
+1. Original EXL distinct claim population.
+2. Historical MFY-only distinct claim population.
+3. Additional claims captured by each modification.
+4. Claims overlapping across modified queries.
+5. Claims already captured by unchanged queries.
+6. Total unique additional claims captured.
+7. Remaining historical MFY-only claims.
+8. Overall portfolio coverage improvement.
+
+Never calculate portfolio coverage by adding query-level counts.
+
+## 12.3 Optimization constraints
+
+Maximize unique additional claim capture while:
+
+- Preserving business concept alignment.
+- Maintaining valid exclusions.
+- Minimizing false positives.
+- Avoiding unnecessary query overlap.
+- Preserving existing EXL claim identification.
+- Avoiding unrelated changes.
+- Maintaining SQL correctness.
+- Requiring business validation where needed.
+
+Prefer the smallest combination of targeted changes that produces the best overall incremental coverage.
+
+If multiple modifications overlap, prioritize the modification that provides the greatest incremental value with the lowest business-rule risk.
+
+Do not force every missing claim into an existing query.
+
+If a separate concept is not represented by any existing EXL query, recommend a new query only when justified.
+
+---
+
+# 13. VALIDATION AND TESTING OF PROPOSED SQL
+
+Do not consider a recommendation complete merely because it matches historical MFY-only claims.
+
+Where original SQL and supporting data are available, develop a validation strategy.
+
+For each proposed modification:
+
+1. Run the original query logic against the selected test population.
+2. Run the modified query logic against the same population.
+3. Compare original and modified results.
+4. Identify newly captured distinct claims.
+5. Identify previously captured claims that disappear.
+6. Check duplicate claim identification.
+7. Check false-positive candidates.
+8. Verify date boundaries.
+9. Verify NULL handling.
+10. Verify joins and data relationships.
+11. Compare results against relevant MFY-only populations.
+12. Validate business concept alignment.
+
+Use separate historical periods or holdout data when available to assess whether the generalized conditions work beyond the claims used to derive them.
+
+Distinguish between:
+
+- Historical gap coverage.
+- Validated additional identification.
+- Prospective capture performance.
+- Potential false positives.
+
+Do not claim proven future performance from historical data alone.
+
+Never modify production source queries or tables.
+
+All recommendations must be presented for review and validation before implementation.
+
+---
+
+# 14. REQUIRED FINAL OUTPUTS
+
+Produce the following deliverables in order.
+
+## OUTPUT 1 — DATA MODEL AND SOURCE VALIDATION
+
+Show verified schemas, indicators, relationships, joins and limitations.
+
+## OUTPUT 2 — QUERY AND ACF MAPPING
+
+| Vendor | Query ID | ACF ID/title | Result-set ID | Mapping status |
+
+Include the 703388/560450 exception.
+
+## OUTPUT 3 — CLAIM POPULATION SUMMARY
+
+| Indicator | Query ID | ACF | Record count | Distinct claims |
+
+Show deduplicated combined counts.
+
+## OUTPUT 4 — EXL SQL CONDITION INVENTORY
+
+| EXL query ID | Extracted condition | SQL column | Operator | Expected value | Logical relationship |
+
+Do not invent pull labels.
+
+## OUTPUT 5 — MFY-ONLY CLAIM ANALYSIS
+
+| MFY query | MFY ACF | Claim ID | Relevant EXL query | Actual claim pattern | Evaluation |
+
+## OUTPUT 6 — ROOT-CAUSE ANALYSIS
+
+| Root cause | EXL query | Affected distinct claims | Evidence status | Explanation |
+
+## OUTPUT 7 — EXL AND MFY CONCEPT COMPARISON
+
+| MFY ACF | EXL ACF | Mapping type | Business differences | Evidence |
+
+## OUTPUT 8 — QUERY ENHANCEMENT MAPPING
+
+| Missing claim pattern | Recommended EXL query | Modification type | Justification |
+
+## OUTPUT 9 — INDIVIDUAL EXL QUERY MODIFICATION BLUEPRINTS
+
+For EVERY relevant EXL query, provide:
+
+- Query ID and ACF.
+- Existing logic.
+- Identified gap.
+- Exact proposed SQL change.
+- Existing versus proposed condition.
+- Reason for modification.
+- Expected additional claims.
+- Overlap with other queries.
+- False-positive risks.
+- Regression risks.
+- Validation requirements.
+
+Do not omit a relevant query merely because its recommended action is NO CHANGE.
+
+## OUTPUT 10 — QUERY-LEVEL COVERAGE SUMMARY
+
+| EXL query | Original distinct claims | Gross additional candidates | Overlapping claims | Incremental unique claims |
+
+## OUTPUT 11 — PORTFOLIO-LEVEL OPTIMIZATION
+
+| Metric | Original EXL | Proposed modified EXL |
+|---|---:|---:|
+| Distinct claims captured | | |
+| Historical MFY-only claims captured | | |
+| Historical MFY-only claims remaining | | |
+| Duplicate query identifications | | |
+
+Use deduplicated claim populations.
+
+## OUTPUT 12 — PRIORITIZED IMPLEMENTATION ROADMAP
+
+| Priority | EXL query | Recommended modification | Incremental claims | Risk | Action |
+
+Prioritize high-impact, well-supported and low-risk changes.
+
+## OUTPUT 13 — UNEXPLAINED CLAIMS AND REMAINING GAPS
+
+Identify:
+- Claims with no defensible root cause.
+- Claims with insufficient claim attributes.
+- Claims with missing SQL conditions.
+- Claims with unmatched ACF concepts.
+- Claims that do not fit existing EXL concepts.
+- Potential new query requirements.
+
+## OUTPUT 14 — FINAL RECOMMENDATION
+
+Provide a concise executive-level technical summary covering:
+
+1. Main reasons EXL misses MFY-indicated claims.
+2. Most important EXL queries to modify.
+3. Exact modifications recommended.
+4. Expected incremental unique claim capture.
+5. Remaining unexplained claims.
+6. Business validation requirements.
+7. Recommended implementation order.
+
+---
+
+# 15. STRICT QUALITY, ACCURACY AND VALIDATION CONTROLS
+
+These rules are mandatory.
+
+### Source controls
+
+- INSRC is the first source of truth.
+- CDN is the second source of truth.
+- ACF is the third source of truth.
+- medclm_dly supplies supporting claim attributes.
+- Never reverse indicator meanings.
+- Never invent MFY SQL logic.
+
+### SQL controls
+
+- Preserve original SQL conditions.
+- Do not invent columns, joins or predicates.
+- Do not assign pull labels from CDN.
+- Do not invent SQL execution sequences.
+- Preserve AND/OR logic wherever available.
+- Do not treat individual failed predicates as proof of complete query failure.
+- Distinguish extracted conditions from verified original SQL.
+
+### Claim controls
+
+- Use verified claim identifiers.
+- Deduplicate all populations.
+- Do not count overlapping query results multiple times.
+- Verify whether claims are already captured elsewhere in EXL.
+- Do not hardcode historical claim IDs into recommended query logic.
+
+### Enhancement controls
+
+- Do not force every EXL query to capture every MFY-only claim.
+- Maintain the intended business concept of each query.
+- Recommend targeted modifications.
+- Evaluate portfolio-wide overlap.
+- Calculate incremental unique claim coverage.
+- Identify false-positive and regression risks.
+- Recommend new queries only for justified separate concepts.
+
+### Evidence controls
+
+Classify all findings as CONFIRMED, PROBABLE, POTENTIAL or UNEXPLAINED.
+
+Every proposed SQL change must have a traceable justification.
+
+Never invent missing information to complete an output.
+
+### Reporting controls
+
+- Reconcile all counts to INSRC.
+- Clearly identify assumptions and limitations.
+- Separate historical coverage from future performance.
+- Never equate claim identification with confirmed overpayment or financial recovery.
+- Protect sensitive member information.
+- Do not modify source tables or production queries.
+
+If a deliverable cannot be completed with the available sources, retain the deliverable and explicitly explain what information is missing.
+
+---
+
+# 16. INVESTIGATION EXECUTION ORDER
+
+Follow this sequence:
+
+**PHASE 1 — Data discovery**
+Inspect schemas, indicators, query mappings and relationships.
+
+**PHASE 2 — Population establishment**
+Identify actual EXL and MFY-only claim populations.
+
+**PHASE 3 — SQL condition reconstruction**
+Retrieve and organize relevant EXL conditions from CDN.
+
+**PHASE 4 — ACF concept mapping**
+Understand relevant business concepts and identify candidate EXL equivalents.
+
+**PHASE 5 — Claim-level investigation**
+Evaluate actual MFY-only claim attributes against relevant EXL conditions.
+
+**PHASE 6 — Root-cause identification**
+Identify and validate common technical and conceptual gaps.
+
+**PHASE 7 — Query assignment**
+Determine which existing EXL query is most appropriate for each improvement.
+
+**PHASE 8 — SQL modification design**
+Produce exact SQL changes or clearly labelled pseudocode where the original SQL is unavailable.
+
+**PHASE 9 — Portfolio optimization**
+Calculate the combined incremental unique claim capture across all proposed query modifications.
+
+**PHASE 10 — Validation and implementation planning**
+Identify risks, validation requirements and prioritized changes.
+
+Do not skip stages or produce conclusions before the required evidence has been established.
+
+---
+
+# FINAL SUCCESS CRITERION
+
+The ultimate purpose of this project is to transform historical EXL versus MFY identification gaps into practical and reusable improvements to EXL's internal SQL query portfolio.
+
+The final output must allow an EXL SQL developer to understand:
+
+1. Which MFY-only claims are not captured by EXL.
+2. Why those claims are not captured.
+3. Which existing EXL query is the appropriate place for an enhancement.
+4. Exactly what SQL condition needs to be added, modified, removed or corrected.
+5. Why the modification is justified by actual claim evidence and business concept alignment.
+6. How many additional unique claims the modification could capture.
+7. Whether other EXL queries already capture those claims.
+8. What false-positive and regression risks exist.
+9. How all modified queries perform together.
+10. What remaining gaps require new queries or business clarification.
+
+**THE ULTIMATE GOAL IS TO MAXIMIZE UNIQUE ADDITIONAL CLAIM CAPTURE ACROSS THE COMPLETE EXL QUERY PORTFOLIO THROUGH TARGETED, REUSABLE, TECHNICALLY CORRECT AND BUSINESS-ALIGNED SQL ENHANCEMENTS.**
+
+Do not optimize individual queries in isolation.
+
+Do not force every query to capture every missing claim.
+
+Do not sacrifice business-rule correctness for higher claim counts.
+
+Deliver a complete query-by-query modification blueprint and a portfolio-level implementation strategy supported by actual data and SQL evidence.
